@@ -111,6 +111,20 @@ body.locked .tabs,body.locked #settings-btn,body.locked #hdr-q{display:none}
 .saved.sync-saving,.saved.sync-loading{color:var(--explorer)}
 .saved.sync-offline,.saved.sync-error{color:var(--warn);font-weight:700}
 .archive-bar{margin-bottom:18px}
+.wp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:12px;align-items:start}
+.wp-day{padding:14px}
+.wp-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:8px}
+.wp-off{background:var(--surface-2)}
+.wp-none{color:var(--muted);font-style:italic}
+.wp-subj{font-family:var(--f-display);font-weight:700;font-size:.78rem;text-transform:uppercase;letter-spacing:.07em;color:var(--navy);margin:12px 0 4px;padding-left:8px;border-left:4px solid var(--subj,var(--navy))}
+.wp-list{list-style:none;margin:0;padding:0}
+.wp-list li{border-bottom:1px dashed var(--rule)}
+.wp-list li:last-child{border-bottom:0}
+.wp-list label{display:flex;gap:9px;align-items:flex-start;padding:6px 2px;cursor:pointer}
+.wp-list input{margin-top:3px;flex:none}
+.wp-g{display:block}
+.wp-list li.done .wp-t{text-decoration:line-through;color:var(--muted)}
+.wp-list li.exc{opacity:.6}
 .book-head{display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px;padding-top:14px;margin-bottom:18px}
 .book-head .grow{flex:1 1 260px;min-width:0}
 .book-nav{display:flex;align-items:center;gap:6px}
@@ -301,6 +315,14 @@ td.curq,th.curq{background:var(--sand)}
 .rc-sign{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:auto;padding-top:28px;break-inside:avoid}
 .rc-sign div{border-top:1px solid #333;padding-top:4px;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#555}
 .rc-foot{margin-top:10px;font-size:7.5pt;color:#888;text-align:right}
+.wk-sheet{margin-bottom:.1in;break-after:page}
+.wk-sheet:last-child{break-after:auto}
+.wk-item{display:flex;gap:10px;align-items:flex-start;padding:5px 0;border-bottom:1px dotted #ccc;break-inside:avoid}
+.wk-box{flex:none;width:13px;height:13px;border:1.5px solid #183153;border-radius:2px;margin-top:2px}
+.wk-item>span:nth-child(2){flex:1}
+.wk-g{font-size:8.5pt;color:#666}
+.wk-score{flex:none;font-size:9pt;color:#555;padding-top:1px}
+.wk-lines{height:70px;background:repeating-linear-gradient(to bottom,transparent 0,transparent 22px,#CDD5DA 22px,#CDD5DA 23px)}
 .rc table tr{break-inside:avoid}
 .att-rec .rc-att{margin-bottom:4px}
 .rc-log td:nth-child(2){text-align:left}
@@ -332,6 +354,7 @@ td.curq,th.curq{background:var(--sand)}
       <button class="tab" data-tab="overview">Overview</button>
       <div class="tab-select" id="nav-subject-wrap"><label for="nav-subject">Gradebook</label><select id="nav-subject"></select></div>
       <button class="tab" data-tab="attendance">Attendance</button>
+      <button class="tab" data-tab="week">Week plan</button>
       <button class="tab" data-tab="reading">Reading log</button>
       <button class="tab" data-tab="reports">Report cards</button>
     </nav>
@@ -774,7 +797,7 @@ function render(){
   var locked=cloud.on&&!cloud.ready; document.body.classList.toggle('locked',locked);
   if(locked){ renderHeader(); $('#view').innerHTML=viewSignIn(); return; }
   renderHeader();
-  var fn={overview:viewOverview,grades:viewGrades,attendance:viewAttendance,reading:viewReading,reports:viewReports,settings:viewSettings}[view];
+  var fn={overview:viewOverview,grades:viewGrades,attendance:viewAttendance,week:viewWeek,reading:viewReading,reports:viewReports,settings:viewSettings}[view];
   $('#view').innerHTML=(liveState?'<div class="callout info archive-bar"><span>You’re viewing <b>'+esc(state.settings.schoolYear||'a past school year')+'</b>'+(state.settings.gradeLevel?' ('+esc(state.settings.gradeLevel)+')':'')+', a past school year. You can look around and print, but changes aren’t saved.</span><button class="btn small primary" data-action="archive-exit">Back to '+esc(liveState.settings.schoolYear||'the current year')+'</button></div>':'')+fn();
   if(view==='reports') refreshPreview();
 }
@@ -1475,6 +1498,69 @@ function rcStandalone(r){
   return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+esc(r.student)+' Q'+r.quarter+' Report Card</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Montserrat:wght@500;600;700&display=swap"><style>body{margin:0;background:#eee;padding:24px}.page{width:7.5in;margin:0 auto;background:#fff}.bar{max-width:780px;margin:0 auto 12px;font-family:Arial,sans-serif}@media print{body{background:#fff;padding:0}.bar{display:none}@page{size:letter;margin:.5in}}'+css+'</style></head><body><div class="bar"><button onclick="window.print()" style="font:inherit;padding:8px 14px;cursor:pointer">Print</button></div><div class="page">'+rcHTML(r)+'</div></body></html>';
 }
 
+/* ---------- Week plan: everything due each school day of a chosen week, for prepping daily folders ---------- */
+var wp={idx:null};
+var WD_LONG=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+function wpDefault(c){ var t=todayISO(); for(var i=0;i<c.weeks.length;i++){ var w=c.weeks[i]; if(w[w.length-1]>=t) return i; } return Math.max(0,c.weeks.length-1); }
+function wpDays(c,i){ // Mon–Fri of the week, plus any extra (weekend) school day in it
+  var wk=c.weeks[i], d0=parseISO(wk[0]), mon=addDays(d0,-((d0.getUTCDay()+6)%7)), out=[];
+  for(var k=0;k<7;k++){ var key=iso(addDays(mon,k)), isSchool=wk.indexOf(key)>=0; if(k<5||isSchool) out.push({date:key,school:isSchool,off:c.off[key]||''}); }
+  return out;
+}
+function wpItems(c,i){
+  var keys={}; wpDays(c,i).forEach(function(d){ keys[d.date]=[]; });
+  state.assignments.forEach(function(a){ var d=itemDate(a); if(keys[d]) keys[d].push(a); });
+  Object.keys(keys).forEach(function(k){ keys[k].sort(function(x,y){ var sx=SUBJECTS.indexOf(x.subject), sy=SUBJECTS.indexOf(y.subject); return sx!==sy?sx-sy:(x.order||0)-(y.order||0); }); });
+  return keys;
+}
+function viewWeek(){
+  var c=getCal();
+  var h='<div class="view-head"><div class="grow"><h2>Week plan</h2><p class="muted">Every assignment for each day of the week, ready for prepping the Monday–Friday folders. Check items off as they go in the folders, then print a sheet for each folder.</p></div>';
+  if(c.error||!c.weeks||!c.weeks.length) return h+'</div><div class="callout err"><span>'+esc(c.error||'Set up the school year first.')+'</span></div>';
+  if(wp.idx==null||wp.idx>=c.weeks.length) wp.idx=wpDefault(c);
+  var i=wp.idx, days=wpDays(c,i), items=wpItems(c,i), all=[]; Object.keys(items).forEach(function(k){ all=all.concat(items[k]); });
+  var prepped=all.filter(function(a){return a.prep;}).length;
+  h+='<div class="row"><button class="btn" data-action="wp-print">Print folder sheets</button><button class="btn primary" data-action="wp-pdf">Download PDF</button></div></div>';
+  h+='<section class="panel" style="margin-bottom:18px"><div class="row" style="align-items:center">';
+  h+='<button class="btn small" data-action="wp-step" data-dir="-1"'+(i===0?' disabled':'')+' aria-label="Previous week">←</button>';
+  h+='<label class="f" style="flex:0 1 340px"><span class="sr" hidden>Week</span><select id="wp-week" aria-label="Choose a week">'+c.weeks.map(function(w,j){ return '<option value="'+j+'"'+(j===i?' selected':'')+'>Week '+(j+1)+' · '+fmt(w[0])+' – '+fmt(w[w.length-1])+(w.length<5?' ('+w.length+' days)':'')+'</option>'; }).join('')+'</select></label>';
+  h+='<button class="btn small" data-action="wp-step" data-dir="1"'+(i===c.weeks.length-1?' disabled':'')+' aria-label="Next week">→</button>';
+  h+='<button class="btn small" data-action="wp-today">This week</button><span style="flex:1"></span>';
+  h+='<span class="sub"><b>'+all.length+'</b> assignment'+(all.length===1?'':'s')+' · <b>'+prepped+'</b> prepped</span></div></section>';
+  h+='<div class="wp-grid">';
+  days.forEach(function(d){
+    var list=items[d.date]||[], dn=c.days.indexOf(d.date)+1, dp=list.filter(function(a){return a.prep;}).length;
+    h+='<section class="panel wp-day'+(d.school?'':' wp-off')+'"><div class="wp-head"><div><h3>'+WD_LONG[parseISO(d.date).getUTCDay()]+'</h3><p class="sub">'+esc(fmt(d.date,{y:1}))+(dn?' · School day '+dn:'')+'</p></div>'+(d.school&&list.length?'<span class="tag'+(dp===list.length?'':' warn')+'">'+dp+'/'+list.length+'</span>':'')+'</div>';
+    if(!d.school){ h+='<p class="wp-none">No school'+(d.off?' · '+esc(d.off):'')+'</p></section>'; return; }
+    if(!list.length){ h+='<p class="wp-none">Nothing scheduled.</p></section>'; return; }
+    var cur='';
+    list.forEach(function(a){
+      if(a.subject!==cur){ if(cur) h+='</ul>'; cur=a.subject; h+='<p class="wp-subj"'+subjStyle(cur)+'>'+esc(cur)+'</p><ul class="wp-list">'; }
+      h+='<li class="'+(a.prep?'done':'')+(a.excused?' exc':'')+'"><label><input type="checkbox" data-wp="'+a.id+'"'+(a.prep?' checked':'')+'><span><span class="wp-t">'+esc(a.title)+'</span>'+(a.type!=='daily'?' <span class="tag'+(a.type==='test'?' bad':'')+'">'+esc(TYPE_LABEL[a.type])+'</span>':'')+(a.group?'<span class="sub wp-g">'+esc(a.group)+'</span>':'')+'</span></label></li>';
+    });
+    h+='</ul><div class="row" style="margin-top:10px"><button class="btn small" data-action="wp-day" data-date="'+d.date+'">'+(dp===list.length?'Clear checks':'Mark all prepped')+'</button></div></section>';
+  });
+  return h+'</div>';
+}
+function wpSheetsHTML(){
+  var c=getCal(), s=state.settings, i=wp.idx, items=wpItems(c,i), h='<div>';
+  wpDays(c,i).forEach(function(d){
+    if(!d.school) return;
+    var list=items[d.date]||[], dn=c.days.indexOf(d.date)+1;
+    h+='<div class="rc wk-sheet"><div class="rc-head"><div class="rc-school">'+WD_LONG[parseISO(d.date).getUTCDay()]+'</div><div class="rc-title">'+esc(fmtLong(d.date))+' · Week '+(i+1)+' · School day '+dn+'</div></div>';
+    h+='<div class="rc-meta"><div><b>Student</b><span>'+esc(s.studentName)+'</span></div><div><b>Grade</b><span>'+esc(s.gradeLevel)+'</span></div></div>';
+    if(!list.length) h+='<p style="color:#888">Nothing scheduled.</p>';
+    var cur='';
+    list.forEach(function(a){
+      if(a.subject!==cur){ if(cur) h+='</div>'; cur=a.subject; h+='<div class="rc-sec"><h4>'+esc(cur)+'</h4>'; }
+      h+='<div class="wk-item"><span class="wk-box"></span><span><b>'+esc(a.title)+'</b>'+(a.type!=='daily'?' · '+esc(TYPE_LABEL[a.type]):'')+(a.group?'<br><span class="wk-g">'+esc(a.group)+'</span>':'')+'</span><span class="wk-score">Score ______</span></div>';
+    });
+    if(cur) h+='</div>';
+    h+='<div class="rc-sec"><h4>Notes for the day</h4><div class="wk-lines"></div></div><div class="rc-sign"><div>Done with Dad · initials</div><div>Checked by Mom · initials</div></div></div>';
+  });
+  return h+'</div>';
+}
+
 /* ---------- Reading log ---------- */
 var READ_TYPES=['Poetry','Novel chapter','Short story'];
 var rl={q:'all',type:'all'};
@@ -1853,6 +1939,11 @@ document.addEventListener('click',function(e){
     case 'rl-imp-cancel': rl.pending=null; render(); break;
     case 'rl-imp-go': { var add=rl.pending.rows.filter(function(e){return !e.dupe;}), now=Date.now(); add.forEach(function(e,i){ state.readingLog.push({id:uid(),date:e.date,title:e.title,pages:e.pages,type:e.type,at:now+i}); }); rl.pending=null; save(); render(); toast('Added '+add.length+' reading'+(add.length===1?'':'s')); break; }
     case 'rl-print': printHTML(rlRecordHTML()); break;
+    case 'wp-step': wp.idx=Math.max(0,(wp.idx||0)+(+b.dataset.dir)); render(); break;
+    case 'wp-today': wp.idx=null; render(); break;
+    case 'wp-day': { var dk=b.dataset.date, dl=wpItems(getCal(),wp.idx)[dk]||[], allOn=dl.every(function(a){return a.prep;}); dl.forEach(function(a){ a.prep=!allOn; }); save(); render(); break; }
+    case 'wp-print': printHTML(wpSheetsHTML()); break;
+    case 'wp-pdf': downloadPDF(wpSheetsHTML(),slug(s.studentName)+'-week-'+((wp.idx||0)+1)+'-folders.pdf'); break;
     case 'rl-pdf': downloadPDF(rlRecordHTML(),slug(s.studentName)+'-reading-log-'+slug(s.schoolYear)+'.pdf'); break;
     case 'rl-del': { var rtr=b.closest('tr'), rid=rtr.dataset.rid; arm(b,'rl'+rid,'✓',function(){ state.readingLog=state.readingLog.filter(function(x){return x.id!==rid;}); save(); render(); toast('Reading deleted'); }); break; }
     case 'att-pdf': downloadPDF(attRecordHTML(),slug(s.studentName)+'-attendance-'+slug(s.schoolYear)+'.pdf'); break;
@@ -1907,6 +1998,8 @@ document.addEventListener('change',function(e){
     if(f==='pages') re_.pages=Math.max(0,Math.round(+t.value||0)); else if(f==='title'){ if(!t.value.trim()){ t.value=re_.title; return; } re_.title=t.value.trim(); } else if(f==='date'){ if(!t.value){ t.value=re_.date; return; } re_.date=t.value; } else re_[f]=t.value;
     save(); if(f==='date'||f==='pages'||f==='type') render(); return; }
   if(t.id==='rl-file'){ if(t.files[0]) rlReadFile(t.files[0]); t.value=''; return; }
+  if(t.id==='wp-week'){ wp.idx=+t.value; render(); return; }
+  if(t.dataset.wp){ var wa=findA(t.dataset.wp); if(wa){ wa.prep=t.checked; save(); render(); } return; }
   if(t.id==='rl-fq'){ rl.q=t.value; render(); return; }
   if(t.id==='rl-ft'){ rl.type=t.value; render(); return; }
   if(t.id==='gb-quarter'){ gb.quarter=t.value; render(); return; }
