@@ -125,6 +125,8 @@ body.locked .tabs,body.locked #settings-btn,body.locked #hdr-q{display:none}
 .wp-g{display:block}
 .wp-list li.done .wp-t{text-decoration:line-through;color:var(--muted)}
 .wp-list li.exc{opacity:.6}
+.rl-done input.t{color:var(--muted)}
+#rl-grid tr.rl-done td{background:var(--pale-blue)}
 .tag.rd{background:var(--pale-blue);color:var(--explorer)}
 .wp-list li.wp-sub{border-bottom:0;margin-left:24px;padding-left:8px;border-left:2px solid var(--rule-strong)}
 .wp-list li.wp-sub label{padding-top:2px}
@@ -1519,7 +1521,7 @@ function wpItems(c,i){
   state.readingLog.slice().sort(function(x,y){return (x.at||0)-(y.at||0);}).forEach(function(e,ri){ if(!keys[e.date]) return; var n=lessonOf(e.lesson);
     var host=n==null?null:keys[e.date].filter(function(a){ return a.subject==='Language Arts'&&!a._rl&&lessonOf((String(a.title).match(/^lesson\s*(\d+)\b/i)||[])[1])===n; })[0];
     keys[e.date].push({id:'r:'+e.id,_rl:e,subject:'Language Arts',type:'reading',sub:!!host,order:host?(host.order||0)+0.001*(ri+1):1e9+(e.at||0),prep:!!e.prep,
-      title:host?e.title:(n!=null?'Lesson '+n+' · ':'')+e.title,
+      title:(host?e.title:(n!=null?'Lesson '+n+' · ':'')+e.title)+(e.done?' ✓ read':''),
       group:(e.pages?e.pages+' page'+(+e.pages===1?'':'s'):'')}); });
   Object.keys(keys).forEach(function(k){ keys[k].sort(function(x,y){ var sx=SUBJECTS.indexOf(x.subject), sy=SUBJECTS.indexOf(y.subject); return sx!==sy?sx-sy:(x.order||0)-(y.order||0); }); });
   return keys;
@@ -1615,20 +1617,20 @@ function viewReading(){
   h+='<label class="f" style="flex:0 1 110px"># of pages<input type="number" id="rl-pages" min="0" step="1" inputmode="numeric" required></label>';
   h+='<button class="btn primary" type="submit">Add</button></form></section>';
   // totals
-  var all=state.readingLog, y=rlTotals(all);
-  h+='<section class="panel" style="margin-bottom:18px"><div class="stats"><div class="stat"><div class="v num">'+y.n+'</div><div class="k">Readings this year</div></div><div class="stat"><div class="v num">'+y.pages+'</div><div class="k">Pages read</div></div>';
+  var all=state.readingLog, done=all.filter(function(e){return e.done;}), y=rlTotals(done), behind=all.filter(function(e){return !e.done&&e.date&&e.date<=t;}).length;
+  h+='<section class="panel" style="margin-bottom:18px"><div class="stats"><div class="stat"><div class="v num">'+y.n+' <span style="font-size:1rem;color:var(--muted)">of '+all.length+'</span></div><div class="k">Readings completed</div></div><div class="stat"><div class="v num">'+y.pages+'</div><div class="k">Pages read</div></div><div class="stat"><div class="v num">'+behind+'</div><div class="k">Assigned through today, not checked yet</div></div>';
   READ_TYPES.forEach(function(x){ h+='<div class="stat"><div class="v num">'+y.by[x].n+'</div><div class="k">'+({'Poetry':'Poetry','Novel chapter':'Novel chapters','Short story':'Short stories'}[x])+' · '+y.by[x].pages+' pages</div></div>'; });
   h+='</div>';
-  if(!c.error){ h+='<div class="table-wrap" style="margin-top:14px"><table class="ledger compact"><thead><tr><th class="margin">Quarter</th><th class="r">Readings</th><th class="r">Pages</th>'+READ_TYPES.map(function(x){return '<th class="r">'+x+'</th>';}).join('')+'</tr></thead><tbody>';
-    c.quarters.forEach(function(Q){ var q=rlTotals(all.filter(function(e){return quarterOf(e.date)===Q.n;})); h+='<tr><td class="margin"><b>Q'+Q.n+'</b> <span class="sub">'+fmt(Q.start)+'–'+fmt(Q.end)+'</span></td><td class="r num">'+q.n+'</td><td class="r num">'+q.pages+'</td>'+READ_TYPES.map(function(x){return '<td class="r num">'+q.by[x].n+'</td>';}).join('')+'</tr>'; });
+  if(!c.error){ h+='<div class="table-wrap" style="margin-top:14px"><table class="ledger compact"><thead><tr><th class="margin">Quarter</th><th class="r">Read</th><th class="r">Pages read</th><th class="r">Assigned</th></tr></thead><tbody>';
+    c.quarters.forEach(function(Q){ var inQ=all.filter(function(e){return quarterOf(e.date)===Q.n;}), q=rlTotals(inQ.filter(function(e){return e.done;})); h+='<tr><td class="margin"><b>Q'+Q.n+'</b> <span class="sub">'+fmt(Q.start)+'–'+fmt(Q.end)+'</span></td><td class="r num">'+q.n+'</td><td class="r num">'+q.pages+'</td><td class="r num">'+inQ.length+'</td></tr>'; });
     h+='</tbody></table></div>'; }
   h+='</section>';
   // list
-  var list=rlSorted().filter(function(e){ return (rl.q==='all'||String(quarterOf(e.date))===rl.q)&&(rl.type==='all'||e.type===rl.type); });
-  h+='<div class="row" style="margin-bottom:10px"><label class="f" style="flex:0 1 170px">Quarter<select id="rl-fq"><option value="all">Whole year</option>'+[1,2,3,4].map(function(n){return '<option value="'+n+'"'+(rl.q===String(n)?' selected':'')+'>Quarter '+n+'</option>';}).join('')+'</select></label></div>';
-  if(!list.length) return h+'<div class="panel empty"><h3>'+(all.length?'Nothing matches these filters':'No readings logged yet')+'</h3><p>'+(all.length?'Try “Whole year” or “All types”.':'Add the first one above. Titles you’ve used before are suggested as you type.')+'</p></div>';
-  h+='<div class="table-wrap"><table class="ledger" id="rl-grid"><thead><tr><th class="margin">Lesson #</th><th>Assignment date</th><th>Title</th><th class="r"># of pages</th><th class="c"><span class="sub" style="text-transform:none;letter-spacing:0">Delete</span></th></tr></thead><tbody>';
-  list.forEach(function(e){ h+='<tr data-rid="'+e.id+'"><td class="margin"><input class="poss" data-rl="lesson" value="'+esc(e.lesson||'')+'" aria-label="Lesson number" style="width:64px"></td><td><input class="d" type="date" data-rl="date" value="'+esc(e.date)+'" aria-label="Assignment date"></td><td><input class="t" data-rl="title" value="'+esc(e.title)+'" aria-label="Title"></td><td class="r"><input class="score" type="number" min="0" data-rl="pages" value="'+esc(e.pages)+'" aria-label="Pages"></td><td class="c"><button class="icon-btn" data-action="rl-del" aria-label="Delete reading" title="Delete reading">✕</button></td></tr>'; });
+  var list=rlSorted().filter(function(e){ return (rl.q==='all'||String(quarterOf(e.date))===rl.q)&&(!rl.show||rl.show==='all'||(rl.show==='read')===!!e.done); });
+  h+='<div class="row" style="margin-bottom:10px"><label class="f" style="flex:0 1 170px">Quarter<select id="rl-fq"><option value="all">Whole year</option>'+[1,2,3,4].map(function(n){return '<option value="'+n+'"'+(rl.q===String(n)?' selected':'')+'>Quarter '+n+'</option>';}).join('')+'</select></label><label class="f" style="flex:0 1 170px">Show<select id="rl-fs"><option value="all">All readings</option><option value="notread"'+(rl.show==='notread'?' selected':'')+'>Not read yet</option><option value="read"'+(rl.show==='read'?' selected':'')+'>Read</option></select></label><span style="flex:1"></span>'+(behind?'<button class="btn small" data-action="rl-read-today">Mark all through today as read ('+behind+')</button>':'')+'</div>';
+  if(!list.length) return h+'<div class="panel empty"><h3>'+(all.length?'Nothing matches these filters':'No readings logged yet')+'</h3><p>'+(all.length?'Try “Whole year” or “All readings”.':'Add the first one above. Titles you’ve used before are suggested as you type.')+'</p></div>';
+  h+='<div class="table-wrap"><table class="ledger" id="rl-grid"><thead><tr><th class="c margin">Read</th><th>Lesson #</th><th>Assignment date</th><th>Title</th><th class="r"># of pages</th><th class="c"><span class="sub" style="text-transform:none;letter-spacing:0">Delete</span></th></tr></thead><tbody>';
+  list.forEach(function(e){ h+='<tr data-rid="'+e.id+'" class="'+(e.done?'rl-done':'')+'"><td class="c margin"><input type="checkbox" data-rl="done"'+(e.done?' checked':'')+' aria-label="Read"></td><td><input class="poss" data-rl="lesson" value="'+esc(e.lesson||'')+'" aria-label="Lesson number" style="width:64px"></td><td><input class="d" type="date" data-rl="date" value="'+esc(e.date)+'" aria-label="Assignment date"></td><td><input class="t" data-rl="title" value="'+esc(e.title)+'" aria-label="Title"></td><td class="r"><input class="score" type="number" min="0" data-rl="pages" value="'+esc(e.pages)+'" aria-label="Pages"></td><td class="c"><button class="icon-btn" data-action="rl-del" aria-label="Delete reading" title="Delete reading">✕</button></td></tr>'; });
   h+='</tbody></table></div><p class="sub" style="margin-top:8px">'+list.length+' reading'+(list.length===1?'':'s')+' · '+rlTotals(list).pages+' pages shown.</p>';
   return h;
 }
@@ -1666,15 +1668,15 @@ function rlReadFile(file){
   p.then(function(r){ rl.pending=r; render(); }).catch(function(e){ rl.pending={name:file.name,error:(e&&e.message)||'That file couldn’t be read.'}; render(); });
 }
 function rlRecordHTML(){
-  var s=state.settings, c=getCal(), all=state.readingLog, y=rlTotals(all), t=todayISO();
+  var s=state.settings, c=getCal(), all=state.readingLog.filter(function(e){return e.done;}), y=rlTotals(all), t=todayISO();
   var h='<div class="rc"><div class="rc-head"><div class="rc-school">'+esc(s.schoolName||'Home School')+'</div><div class="rc-title">Reading Log · '+esc(s.schoolYear)+'</div></div>';
   h+='<div class="rc-meta"><div><b>Student</b><span>'+esc(s.studentName)+'</span></div><div><b>Grade</b><span>'+esc(s.gradeLevel)+'</span></div><div><b>School year</b><span>'+esc(fmtLong(s.startDate))+(c.end?' – '+esc(fmtLong(c.end)):'')+'</span></div><div><b>As of</b><span>'+esc(fmtLong(t))+'</span></div></div>';
-  h+='<table class="rc-att"><thead><tr><th></th><th>Readings</th><th>Pages</th>'+READ_TYPES.map(function(x){return '<th>'+x+'</th>';}).join('')+'</tr></thead><tbody>';
+  h+='<table class="rc-att"><thead><tr><th></th><th>Readings completed</th><th>Pages read</th>'+READ_TYPES.map(function(x){return '<th>'+x+'</th>';}).join('')+'</tr></thead><tbody>';
   (c.quarters||[]).forEach(function(Q){ var q=rlTotals(all.filter(function(e){return quarterOf(e.date)===Q.n;})); h+='<tr><td>Quarter '+Q.n+' ('+esc(fmt(Q.start))+' – '+esc(fmt(Q.end))+')</td><td>'+q.n+'</td><td>'+q.pages+'</td>'+READ_TYPES.map(function(x){return '<td>'+q.by[x].n+'</td>';}).join('')+'</tr>'; });
   h+='<tr><td><b>Year</b></td><td><b>'+y.n+'</b></td><td><b>'+y.pages+'</b></td>'+READ_TYPES.map(function(x){return '<td><b>'+y.by[x].n+'</b></td>';}).join('')+'</tr></tbody></table>';
-  h+='<div class="rc-sec"><h4>Readings</h4><table class="rc-att rc-log"><thead><tr><th>Lesson #</th><th>Assignment date</th><th>Title</th><th>Pages</th></tr></thead><tbody>';
-  var list=state.readingLog.slice().sort(function(a,b){ return a.date!==b.date?(a.date<b.date?-1:1):(rlLessonNum(a)-rlLessonNum(b)||(a.at||0)-(b.at||0)); });
-  if(!list.length) h+='<tr><td colspan="4" style="text-align:center;color:#888">No readings logged yet.</td></tr>';
+  h+='<div class="rc-sec"><h4>Readings completed</h4><table class="rc-att rc-log"><thead><tr><th>Lesson #</th><th>Assignment date</th><th>Title</th><th>Pages</th></tr></thead><tbody>';
+  var list=all.slice().sort(function(a,b){ return a.date!==b.date?(a.date<b.date?-1:1):(rlLessonNum(a)-rlLessonNum(b)||(a.at||0)-(b.at||0)); });
+  if(!list.length) h+='<tr><td colspan="4" style="text-align:center;color:#888">No readings completed yet.</td></tr>';
   list.forEach(function(e){ h+='<tr><td>'+esc(e.lesson||'')+'</td><td>'+esc(fmt(e.date,{y:1}))+'</td><td>'+esc(e.title)+'</td><td>'+esc(e.pages)+'</td></tr>'; });
   h+='</tbody></table></div><div class="rc-sign"><div>Teacher signature &amp; date</div><div>Parent signature &amp; date</div></div></div>';
   return h;
@@ -1969,6 +1971,7 @@ document.addEventListener('click',function(e){
     case 'rl-import': $('#rl-file').click(); break;
     case 'rl-imp-cancel': rl.pending=null; render(); break;
     case 'rl-imp-go': { var add=rl.pending.rows.filter(function(e){return !e.dupe;}), now=Date.now(); add.forEach(function(e,i){ var ne={id:uid(),date:e.date,title:e.title,pages:e.pages,at:now+i}; if(e.lesson) ne.lesson=e.lesson; state.readingLog.push(ne); }); rl.pending=null; save(); render(); toast('Added '+add.length+' reading'+(add.length===1?'':'s')); break; }
+    case 'rl-read-today': { var td=todayISO(), due=state.readingLog.filter(function(e){return !e.done&&e.date&&e.date<=td;}); arm(b,'rlrt','Click again to mark '+due.length+' as read',function(){ due.forEach(function(e){ e.done=true; }); save(); render(); toast('Marked '+due.length+' reading'+(due.length===1?'':'s')+' as read'); }); break; }
     case 'rl-print': printHTML(rlRecordHTML()); break;
     case 'wp-step': wp.idx=Math.max(0,(wp.idx||0)+(+b.dataset.dir)); render(); break;
     case 'wp-today': wp.idx=null; render(); break;
@@ -2026,6 +2029,7 @@ document.addEventListener('change',function(e){
     else if(f==='score'){ var p=parseScore(t.value,a.possible); if(!p){ toast('Use a number, 8/10, or 80%'); t.value=a.earned==null?'':a.earned; return; } a.earned=p.earned; if(p.possible!=null){ a.possible=p.possible; tr.querySelector('[data-f="possible"]').value=p.possible; } t.value=a.earned==null?'':+(+a.earned).toFixed(2); }
     save(); refreshRow(tr,a); return; }
   var rtr=t.closest('#rl-grid tr[data-rid]'); if(rtr&&t.dataset.rl){ var re_=state.readingLog.filter(function(x){return x.id===rtr.dataset.rid;})[0]; if(!re_) return; var f=t.dataset.rl;
+    if(f==='done'){ re_.done=t.checked; save(); render(); return; }
     if(f==='pages') re_.pages=Math.max(0,Math.round(+t.value||0)); else if(f==='title'){ if(!t.value.trim()){ t.value=re_.title; return; } re_.title=t.value.trim(); } else if(f==='date'){ if(!t.value){ t.value=re_.date; return; } re_.date=t.value; var Ld=laLessons(); if(Ld.byDate[re_.date]!=null) re_.lesson=String(Ld.byDate[re_.date]); else delete re_.lesson; } else if(f==='lesson'){ re_.lesson=t.value.trim(); if(!re_.lesson) delete re_.lesson; var Ln=laLessons(), nl=lessonOf(re_.lesson); if(nl!=null&&!(Ln.byNum[nl]&&Ln.byNum[nl].date)) toast('Language Arts Lesson '+nl+' isn’t on the schedule, so the date stays as it is.'); } else re_[f]=t.value;
     save(); if(f==='date'||f==='pages'||f==='type'||f==='lesson') render(); return; }
   if(t.id==='rl-file'){ if(t.files[0]) rlReadFile(t.files[0]); t.value=''; return; }
@@ -2035,6 +2039,7 @@ document.addEventListener('change',function(e){
     if(t.id==='rl-date'){ var ln=LL.byDate[t.value]; if(ln!=null) $('#rl-lesson').value=ln; }
     else { var nn=lessonOf(t.value); if(nn!=null&&LL.byNum[nn]&&LL.byNum[nn].date) $('#rl-date').value=LL.byNum[nn].date; else if(t.value.trim()) toast('Language Arts Lesson '+t.value.trim()+' isn’t on the schedule, so pick the date yourself.'); }
     return; }
+  if(t.id==='rl-fs'){ rl.show=t.value; render(); return; }
   if(t.id==='rl-fq'){ rl.q=t.value; render(); return; }
   if(t.id==='rl-ft'){ rl.type=t.value; render(); return; }
   if(t.id==='gb-quarter'){ gb.quarter=t.value; render(); return; }
