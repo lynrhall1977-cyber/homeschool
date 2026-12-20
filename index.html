@@ -320,7 +320,18 @@ td.curq,th.curq{background:var(--sand)}
 .rc-sign{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:auto;padding-top:28px;break-inside:avoid}
 .rc-sign div{border-top:1px solid #333;padding-top:4px;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#555}
 .rc-foot{margin-top:10px;font-size:7.5pt;color:#888;text-align:right}
-.wk-sheet{margin-bottom:.1in;break-after:page}
+.wk-sheet{margin-bottom:0;min-height:9.6in;break-after:page;break-inside:avoid}
+.wk-sheet.dense{padding:.26in .34in .2in;font-size:9pt}
+.wk-sheet.dense .rc-head{padding-bottom:5px;margin-bottom:8px}
+.wk-sheet.dense .rc-school{font-size:15pt}
+.wk-sheet.dense .rc-meta{margin-bottom:6px}
+.wk-sheet.dense .rc-sec{margin-top:7px}
+.wk-sheet.dense .rc-sec h4{margin-bottom:2px}
+.wk-sheet.dense .wk-item{padding:2px 0}
+.wk-sheet.dense .wk-lines{height:46px}
+.wk-sheet.denser .wk-g::before{content:" · "}
+.wk-sheet.denser .wk-item br{display:none}
+.wk-sheet.denser .wk-lines{height:23px}
 .wk-sheet:last-child{break-after:auto}
 .wk-item{display:flex;gap:10px;align-items:flex-start;padding:5px 0;border-bottom:1px dotted #ccc;break-inside:avoid}
 .wk-box{flex:none;width:13px;height:13px;border:1.5px solid #183153;border-radius:2px;margin-top:2px}
@@ -1464,7 +1475,16 @@ function savedListHTML(){
   return h+'</div></section>';
 }
 function refreshPreview(){ var el=$('#rc-preview'); if(el&&rc.quarter) el.innerHTML=rcHTML(buildSnapshot(rc.quarter)); }
+/* Folder sheets must stay one page each: measure every sheet off-screen and tighten the ones that run long */
+function fitSheets(inner){
+  if(inner.indexOf('wk-sheet')<0) return inner;
+  var host=document.createElement('div'); host.style.cssText='position:fixed;left:-20000px;top:0;width:8in;background:#fff'; host.innerHTML=inner; document.body.appendChild(host);
+  var limit=9.6*96;
+  $$('.wk-sheet',host).forEach(function(sh){ if(sh.offsetHeight>limit+1) sh.classList.add('dense'); if(sh.offsetHeight>limit+1) sh.classList.add('denser'); });
+  var out=host.innerHTML; host.remove(); return out;
+}
 function printHTML(inner){
+  inner=fitSheets(inner);
   toast('In the print window choose Letter paper and Margins: Default. To save, pick “Save as PDF”.');
   var pa=$('#print-area'); pa.innerHTML=inner; document.body.classList.add('printing');
   var done=function(){ document.body.classList.remove('printing'); pa.innerHTML=''; window.removeEventListener('afterprint',done); };
@@ -1477,6 +1497,7 @@ function downloadPDF(inner,filename){
   toast('Making the PDF…');
   var need=[]; if(!window.html2canvas) need.push(loadScript(PDFLIBS.h2c)); if(!(window.jspdf&&window.jspdf.jsPDF)) need.push(loadScript(PDFLIBS.jspdf));
   return Promise.all(need).then(function(){ return document.fonts&&document.fonts.ready; }).then(function(){
+    inner=fitSheets(inner);
     var host=document.createElement('div'); host.style.cssText='position:fixed;left:-20000px;top:0;background:#fff;z-index:-1'; host.innerHTML=inner; document.body.appendChild(host);
     var root=host.firstElementChild, pxIn=root.offsetWidth/7.5, pageH=10*pxIn, total=root.offsetHeight, top=root.getBoundingClientRect().top;
     var cuts=[]; $$('.rc > *, .rc tr, .rc-comment, .att-m',root).forEach(function(el){ var r=el.getBoundingClientRect(); cuts.push(r.top-top); cuts.push(r.bottom-top); });
