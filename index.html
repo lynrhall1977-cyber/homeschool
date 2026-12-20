@@ -1569,7 +1569,7 @@ function wpSheetsHTML(){
       h+='<div class="wk-item'+(a.sub?' wk-subitem':'')+'"><span class="wk-box"></span><span><b>'+esc(a.title)+'</b>'+(a.type!=='daily'?' · '+esc(TYPE_LABEL[a.type]):'')+(a.group?'<br><span class="wk-g">'+esc(a.group)+'</span>':'')+'</span><span class="wk-score">'+(a._rl?'Read ✓ ____':'Score ______')+'</span></div>';
     });
     if(cur) h+='</div>';
-    h+='<div class="rc-sec"><h4>Notes for the day</h4><div class="wk-lines"></div></div><div class="rc-sign"><div>Done with Dad · initials</div><div>Checked by Mom · initials</div></div></div>';
+    h+='<div class="rc-sec"><h4>Notes for the day</h4><div class="wk-lines"></div></div></div>';
   });
   return h+'</div>';
 }
