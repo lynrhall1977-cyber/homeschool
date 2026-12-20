@@ -1520,7 +1520,7 @@ function wpItems(c,i){
     var host=n==null?null:keys[e.date].filter(function(a){ return a.subject==='Language Arts'&&!a._rl&&lessonOf((String(a.title).match(/^lesson\s*(\d+)\b/i)||[])[1])===n; })[0];
     keys[e.date].push({id:'r:'+e.id,_rl:e,subject:'Language Arts',type:'reading',sub:!!host,order:host?(host.order||0)+0.001*(ri+1):1e9+(e.at||0),prep:!!e.prep,
       title:host?e.title:(n!=null?'Lesson '+n+' · ':'')+e.title,
-      group:e.type+(e.pages?' · '+e.pages+' page'+(+e.pages===1?'':'s'):'')}); });
+      group:(e.pages?e.pages+' page'+(+e.pages===1?'':'s'):'')}); });
   Object.keys(keys).forEach(function(k){ keys[k].sort(function(x,y){ var sx=SUBJECTS.indexOf(x.subject), sy=SUBJECTS.indexOf(y.subject); return sx!==sy?sx-sy:(x.order||0)-(y.order||0); }); });
   return keys;
 }
@@ -1573,7 +1573,7 @@ function wpSheetsHTML(){
 }
 
 /* ---------- Reading log ---------- */
-var READ_TYPES=['Poetry','Novel chapter','Short story'];
+var READ_TYPES=[]; // reading type no longer tracked; pages are
 var rl={q:'all',type:'all'};
 /* A reading's lesson number ties it to the Language Arts lesson with that number: the reading takes that lesson's date. */
 function laLessons(){ var byNum={}, byDate={};
@@ -1602,7 +1602,7 @@ function viewReading(){
       h+='<p style="margin:8px 0">Found <b>'+pd.rows.length+' reading'+(pd.rows.length===1?'':'s')+'</b> ('+tot+' pages)'+(pd.rows.length?', '+esc(fmt(pd.rows[0].date,{y:1}))+' to '+esc(fmt(pd.rows[pd.rows.length-1].date,{y:1})):'')+'.</p>';
       var notes=[]; if(pd.dupes) notes.push(pd.dupes+' already in your log, so they’ll be skipped'); if(pd.guessed) notes.push(pd.guessed+' had no type I could match, so they’re set to <b>'+esc(pd.defType)+'</b>. You can change them after importing'); if(pd.moved) notes.push(pd.moved+' had a date that didn’t match their Language Arts lesson, so they’ll go on the lesson’s date'); if(pd.filled) notes.push(pd.filled+' had no lesson number, so they get the Language Arts lesson scheduled that day'); if(pd.unmatched) notes.push(pd.unmatched+' have a lesson number that isn’t on the Language Arts schedule, so they keep the date in the file'); if(pd.skipped) notes.push(pd.skipped+' row'+(pd.skipped===1?'':'s')+' had no date or title and won’t be imported');
       if(notes.length) h+='<ul class="sub" style="margin:0 0 10px 18px">'+notes.map(function(n){return '<li>'+n+'</li>';}).join('')+'</ul>';
-      h+='<div class="table-wrap" style="max-height:260px;overflow:auto"><table class="ledger compact"><thead><tr><th class="margin">Lesson #</th><th>Assignment date</th><th>Title</th><th class="r">Pages</th><th>Type</th></tr></thead><tbody>'+pd.rows.slice(0,200).map(function(e){return '<tr><td class="margin">'+esc(e.lesson||'')+'</td><td>'+esc(fmt(e.date,{y:1}))+'</td><td>'+esc(e.title)+'</td><td class="r num">'+e.pages+'</td><td>'+esc(e.type)+(e.guessed?' <span class="tag warn">guessed</span>':'')+'</td></tr>';}).join('')+'</tbody></table></div>';
+      h+='<div class="table-wrap" style="max-height:260px;overflow:auto"><table class="ledger compact"><thead><tr><th class="margin">Lesson #</th><th>Assignment date</th><th>Title</th><th class="r">Pages</th></tr></thead><tbody>'+pd.rows.slice(0,200).map(function(e){return '<tr><td class="margin">'+esc(e.lesson||'')+'</td><td>'+esc(fmt(e.date,{y:1}))+'</td><td>'+esc(e.title)+'</td><td class="r num">'+e.pages+'</td></tr>';}).join('')+'</tbody></table></div>';
       h+='<div class="row" style="margin-top:12px"><button class="btn primary" data-action="rl-imp-go"'+(pd.rows.length-pd.dupes>0?'':' disabled')+'>Add '+(pd.rows.length-pd.dupes)+' reading'+(pd.rows.length-pd.dupes===1?'':'s')+'</button><button class="btn" data-action="rl-imp-cancel">Cancel</button></div></section>'; }
   }
   // add form
@@ -1613,7 +1613,6 @@ function viewReading(){
   h+='<label class="f" style="flex:0 1 160px">Assignment date<input type="date" id="rl-date" value="'+esc(dflt)+'" required></label>';
   h+='<label class="f" style="flex:3 1 240px">Title<input id="rl-title" list="rl-titles" required placeholder="e.g. Charlotte’s Web, Chapter 3"><datalist id="rl-titles">'+Object.keys(titles).sort().map(function(x){return '<option value="'+esc(x)+'">';}).join('')+'</datalist></label>';
   h+='<label class="f" style="flex:0 1 110px"># of pages<input type="number" id="rl-pages" min="0" step="1" inputmode="numeric" required></label>';
-  h+='<label class="f" style="flex:0 1 170px">Type<select id="rl-type">'+READ_TYPES.map(function(x){return '<option'+(rl.lastType===x?' selected':'')+'>'+x+'</option>';}).join('')+'</select></label>';
   h+='<button class="btn primary" type="submit">Add</button></form></section>';
   // totals
   var all=state.readingLog, y=rlTotals(all);
@@ -1626,10 +1625,10 @@ function viewReading(){
   h+='</section>';
   // list
   var list=rlSorted().filter(function(e){ return (rl.q==='all'||String(quarterOf(e.date))===rl.q)&&(rl.type==='all'||e.type===rl.type); });
-  h+='<div class="row" style="margin-bottom:10px"><label class="f" style="flex:0 1 170px">Quarter<select id="rl-fq"><option value="all">Whole year</option>'+[1,2,3,4].map(function(n){return '<option value="'+n+'"'+(rl.q===String(n)?' selected':'')+'>Quarter '+n+'</option>';}).join('')+'</select></label><label class="f" style="flex:0 1 190px">Type<select id="rl-ft"><option value="all">All types</option>'+READ_TYPES.map(function(x){return '<option'+(rl.type===x?' selected':'')+'>'+x+'</option>';}).join('')+'</select></label></div>';
+  h+='<div class="row" style="margin-bottom:10px"><label class="f" style="flex:0 1 170px">Quarter<select id="rl-fq"><option value="all">Whole year</option>'+[1,2,3,4].map(function(n){return '<option value="'+n+'"'+(rl.q===String(n)?' selected':'')+'>Quarter '+n+'</option>';}).join('')+'</select></label></div>';
   if(!list.length) return h+'<div class="panel empty"><h3>'+(all.length?'Nothing matches these filters':'No readings logged yet')+'</h3><p>'+(all.length?'Try “Whole year” or “All types”.':'Add the first one above. Titles you’ve used before are suggested as you type.')+'</p></div>';
-  h+='<div class="table-wrap"><table class="ledger" id="rl-grid"><thead><tr><th class="margin">Lesson #</th><th>Assignment date</th><th>Title</th><th class="r"># of pages</th><th>Type</th><th class="c"><span class="sub" style="text-transform:none;letter-spacing:0">Delete</span></th></tr></thead><tbody>';
-  list.forEach(function(e){ h+='<tr data-rid="'+e.id+'"><td class="margin"><input class="poss" data-rl="lesson" value="'+esc(e.lesson||'')+'" aria-label="Lesson number" style="width:64px"></td><td><input class="d" type="date" data-rl="date" value="'+esc(e.date)+'" aria-label="Assignment date"></td><td><input class="t" data-rl="title" value="'+esc(e.title)+'" aria-label="Title"></td><td class="r"><input class="score" type="number" min="0" data-rl="pages" value="'+esc(e.pages)+'" aria-label="Pages"></td><td><select data-rl="type" aria-label="Type">'+READ_TYPES.map(function(x){return '<option'+(e.type===x?' selected':'')+'>'+x+'</option>';}).join('')+'</select></td><td class="c"><button class="icon-btn" data-action="rl-del" aria-label="Delete reading" title="Delete reading">✕</button></td></tr>'; });
+  h+='<div class="table-wrap"><table class="ledger" id="rl-grid"><thead><tr><th class="margin">Lesson #</th><th>Assignment date</th><th>Title</th><th class="r"># of pages</th><th class="c"><span class="sub" style="text-transform:none;letter-spacing:0">Delete</span></th></tr></thead><tbody>';
+  list.forEach(function(e){ h+='<tr data-rid="'+e.id+'"><td class="margin"><input class="poss" data-rl="lesson" value="'+esc(e.lesson||'')+'" aria-label="Lesson number" style="width:64px"></td><td><input class="d" type="date" data-rl="date" value="'+esc(e.date)+'" aria-label="Assignment date"></td><td><input class="t" data-rl="title" value="'+esc(e.title)+'" aria-label="Title"></td><td class="r"><input class="score" type="number" min="0" data-rl="pages" value="'+esc(e.pages)+'" aria-label="Pages"></td><td class="c"><button class="icon-btn" data-action="rl-del" aria-label="Delete reading" title="Delete reading">✕</button></td></tr>'; });
   h+='</tbody></table></div><p class="sub" style="margin-top:8px">'+list.length+' reading'+(list.length===1?'':'s')+' · '+rlTotals(list).pages+' pages shown.</p>';
   return h;
 }
@@ -1645,7 +1644,7 @@ function rlParse(rows,name){
       else if(x.lesson==null&&/^(lesson|les\.?|lsn)\b/.test(t)&&t.length<16) x.lesson=j;
       else if(x.pages==null&&/page|^pp?\.?$|^#\s*of/.test(t)) x.pages=j; else if(x.type==null&&/^(type|kind|genre|category|format|reading type)\b/.test(t)) x.type=j; else if(x.title==null&&/title|book|reading|story|name|what/.test(t)) x.title=j; });
     if((x.date!=null||x.lesson!=null)&&x.title!=null){ m=x; hi=i; } }
-  if(!m) return {name:name,error:'I couldn’t find Assignment date and Title columns in '+name+'. Make sure the first row has headings such as Lesson, Assignment Date, Title, Pages and Type.'};
+  if(!m) return {name:name,error:'I couldn’t find Assignment date and Title columns in '+name+'. Make sure the first row has headings such as Lesson, Title and Pages (an Assignment Date column is optional).'};
   var have={}; state.readingLog.forEach(function(e){ have[e.date+'|'+e.title.toLowerCase()+'|'+e.pages]=1; });
   var out=[], skipped=0, guessed=0, dupes=0, defType=READ_TYPES[1], LI=laLessons(), moved=0, filled=0, unmatched=0;
   rows.slice(hi+1).forEach(function(r){
@@ -1653,8 +1652,8 @@ function rlParse(rows,name){
     if(ln!=null&&LI.byNum[ln]&&LI.byNum[ln].date){ if(d&&d!==LI.byNum[ln].date) moved++; d=LI.byNum[ln].date; } else if(ln!=null) unmatched++;
     if(ln==null&&d&&LI.byDate[d]!=null){ ln=LI.byDate[d]; filled++; }
     if(!d||!t){ if(cellStr(r[m.title])||(m.date!=null&&cellStr(r[m.date]))) skipped++; return; }
-    var ty=m.type!=null?rlType(cellStr(r[m.type])):''; if(!ty) ty=rlType(t); var g=!ty; if(g){ ty=defType; guessed++; }
-    var e={date:d,title:t,pages:m.pages!=null?rlPages(r[m.pages]):0,type:ty,guessed:g}; if(ln!=null) e.lesson=String(ln); if(have[d+'|'+t.toLowerCase()+'|'+e.pages]){ e.dupe=true; dupes++; } out.push(e);
+    
+    var e={date:d,title:t,pages:m.pages!=null?rlPages(r[m.pages]):0}; if(ln!=null) e.lesson=String(ln); if(have[d+'|'+t.toLowerCase()+'|'+e.pages]){ e.dupe=true; dupes++; } out.push(e);
   });
   out.sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:(rlLessonNum(a)-rlLessonNum(b));});
   if(!out.length) return {name:name,error:'No readings with a date and title were found in '+name+'.'};
@@ -1673,10 +1672,10 @@ function rlRecordHTML(){
   h+='<table class="rc-att"><thead><tr><th></th><th>Readings</th><th>Pages</th>'+READ_TYPES.map(function(x){return '<th>'+x+'</th>';}).join('')+'</tr></thead><tbody>';
   (c.quarters||[]).forEach(function(Q){ var q=rlTotals(all.filter(function(e){return quarterOf(e.date)===Q.n;})); h+='<tr><td>Quarter '+Q.n+' ('+esc(fmt(Q.start))+' – '+esc(fmt(Q.end))+')</td><td>'+q.n+'</td><td>'+q.pages+'</td>'+READ_TYPES.map(function(x){return '<td>'+q.by[x].n+'</td>';}).join('')+'</tr>'; });
   h+='<tr><td><b>Year</b></td><td><b>'+y.n+'</b></td><td><b>'+y.pages+'</b></td>'+READ_TYPES.map(function(x){return '<td><b>'+y.by[x].n+'</b></td>';}).join('')+'</tr></tbody></table>';
-  h+='<div class="rc-sec"><h4>Readings</h4><table class="rc-att rc-log"><thead><tr><th>Lesson #</th><th>Assignment date</th><th>Title</th><th>Type</th><th>Pages</th></tr></thead><tbody>';
+  h+='<div class="rc-sec"><h4>Readings</h4><table class="rc-att rc-log"><thead><tr><th>Lesson #</th><th>Assignment date</th><th>Title</th><th>Pages</th></tr></thead><tbody>';
   var list=state.readingLog.slice().sort(function(a,b){ return a.date!==b.date?(a.date<b.date?-1:1):(rlLessonNum(a)-rlLessonNum(b)||(a.at||0)-(b.at||0)); });
-  if(!list.length) h+='<tr><td colspan="5" style="text-align:center;color:#888">No readings logged yet.</td></tr>';
-  list.forEach(function(e){ h+='<tr><td>'+esc(e.lesson||'')+'</td><td>'+esc(fmt(e.date,{y:1}))+'</td><td>'+esc(e.title)+'</td><td>'+esc(e.type)+'</td><td>'+esc(e.pages)+'</td></tr>'; });
+  if(!list.length) h+='<tr><td colspan="4" style="text-align:center;color:#888">No readings logged yet.</td></tr>';
+  list.forEach(function(e){ h+='<tr><td>'+esc(e.lesson||'')+'</td><td>'+esc(fmt(e.date,{y:1}))+'</td><td>'+esc(e.title)+'</td><td>'+esc(e.pages)+'</td></tr>'; });
   h+='</tbody></table></div><div class="rc-sign"><div>Teacher signature &amp; date</div><div>Parent signature &amp; date</div></div></div>';
   return h;
 }
@@ -1969,7 +1968,7 @@ document.addEventListener('click',function(e){
     case 'att-print': printHTML(attRecordHTML()); break;
     case 'rl-import': $('#rl-file').click(); break;
     case 'rl-imp-cancel': rl.pending=null; render(); break;
-    case 'rl-imp-go': { var add=rl.pending.rows.filter(function(e){return !e.dupe;}), now=Date.now(); add.forEach(function(e,i){ var ne={id:uid(),date:e.date,title:e.title,pages:e.pages,type:e.type,at:now+i}; if(e.lesson) ne.lesson=e.lesson; state.readingLog.push(ne); }); rl.pending=null; save(); render(); toast('Added '+add.length+' reading'+(add.length===1?'':'s')); break; }
+    case 'rl-imp-go': { var add=rl.pending.rows.filter(function(e){return !e.dupe;}), now=Date.now(); add.forEach(function(e,i){ var ne={id:uid(),date:e.date,title:e.title,pages:e.pages,at:now+i}; if(e.lesson) ne.lesson=e.lesson; state.readingLog.push(ne); }); rl.pending=null; save(); render(); toast('Added '+add.length+' reading'+(add.length===1?'':'s')); break; }
     case 'rl-print': printHTML(rlRecordHTML()); break;
     case 'wp-step': wp.idx=Math.max(0,(wp.idx||0)+(+b.dataset.dir)); render(); break;
     case 'wp-today': wp.idx=null; render(); break;
@@ -2083,9 +2082,9 @@ document.addEventListener('keydown',function(e){
   if((e.key==='Enter'||e.key===' ')&&t.id==='drop'){ e.preventDefault(); $('#file-curr').click(); }
 });
 document.addEventListener('submit',function(e){
-  if(e.target.id==='rl-form'){ e.preventDefault(); var rt=$('#rl-title').value.trim(), rp=$('#rl-pages').value, rd=$('#rl-date').value, ry=$('#rl-type').value, rln=$('#rl-lesson').value.trim();
+  if(e.target.id==='rl-form'){ e.preventDefault(); var rt=$('#rl-title').value.trim(), rp=$('#rl-pages').value, rd=$('#rl-date').value, rln=$('#rl-lesson').value.trim();
     if(!rt||!rd||rp===''){ toast('Add the assignment date, title and number of pages.'); return; }
-    var ne={id:uid(),date:rd,title:rt,pages:Math.max(0,Math.round(+rp)),type:ry,at:Date.now()}; if(rln) ne.lesson=rln; state.readingLog.push(ne); rl.lastDate=rd; rl.lastType=ry;
+    var ne={id:uid(),date:rd,title:rt,pages:Math.max(0,Math.round(+rp)),at:Date.now()}; if(rln) ne.lesson=rln; state.readingLog.push(ne); rl.lastDate=rd;
     rl.nextLesson=rln;
     save(); toast('Added: '+rt); render(); var ti=$('#rl-title'); if(ti) ti.focus(); return; }
   if(e.target.id==='si-form'){ e.preventDefault(); var em=$('#si-email').value.trim(); if(!em) return; var btn=e.target.querySelector('button'); btn.disabled=true; btn.textContent='Sending…';
