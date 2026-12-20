@@ -126,6 +126,8 @@ body.locked .tabs,body.locked #settings-btn,body.locked #hdr-q{display:none}
 .wp-list li.done .wp-t{text-decoration:line-through;color:var(--muted)}
 .wp-list li.exc{opacity:.6}
 .tag.rd{background:var(--pale-blue);color:var(--explorer)}
+.wp-list li.wp-sub{border-bottom:0;margin-left:24px;padding-left:8px;border-left:2px solid var(--rule-strong)}
+.wp-list li.wp-sub label{padding-top:2px}
 .book-head{display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px;padding-top:14px;margin-bottom:18px}
 .book-head .grow{flex:1 1 260px;min-width:0}
 .book-nav{display:flex;align-items:center;gap:6px}
@@ -322,6 +324,7 @@ td.curq,th.curq{background:var(--sand)}
 .wk-box{flex:none;width:13px;height:13px;border:1.5px solid #183153;border-radius:2px;margin-top:2px}
 .wk-item>span:nth-child(2){flex:1}
 .wk-g{font-size:8.5pt;color:#666}
+.wk-subitem{margin-left:26px;padding-left:8px;border-left:2px solid #CDD5DA}
 .wk-score{flex:none;font-size:9pt;color:#555;padding-top:1px}
 .wk-lines{height:70px;background:repeating-linear-gradient(to bottom,transparent 0,transparent 22px,#CDD5DA 22px,#CDD5DA 23px)}
 .rc table tr{break-inside:avoid}
@@ -795,6 +798,7 @@ function go(v,opts){
   view=v; render(); if(!(opts&&opts.keepScroll)) window.scrollTo(0,0);
 }
 function render(){
+  if(state&&!liveState&&!(cloud.on&&!cloud.ready)&&(view==='reading'||view==='week'||view==='reports'||view==='overview')){ if(rlSync()) save(); }
   var locked=cloud.on&&!cloud.ready; document.body.classList.toggle('locked',locked);
   if(locked){ renderHeader(); $('#view').innerHTML=viewSignIn(); return; }
   renderHeader();
@@ -1512,10 +1516,11 @@ function wpItems(c,i){
   var keys={}; wpDays(c,i).forEach(function(d){ keys[d.date]=[]; });
   state.assignments.forEach(function(a){ var d=itemDate(a); if(keys[d]) keys[d].push(a); });
   // reading log entries land on their assignment date, under Language Arts after the workbook lessons
-  state.readingLog.forEach(function(e){ if(!keys[e.date]) return;
-    keys[e.date].push({id:'r:'+e.id,_rl:e,subject:'Language Arts',type:'reading',order:1e9+(e.at||0),prep:!!e.prep,
-      title:(e.lesson?'Lesson '+String(e.lesson).replace(/^lesson\s*/i,'')+' · ':'')+e.title,
-      group:'Reading log · '+e.type+(e.pages?' · '+e.pages+' page'+(+e.pages===1?'':'s'):'')}); });
+  state.readingLog.slice().sort(function(x,y){return (x.at||0)-(y.at||0);}).forEach(function(e,ri){ if(!keys[e.date]) return; var n=lessonOf(e.lesson);
+    var host=n==null?null:keys[e.date].filter(function(a){ return a.subject==='Language Arts'&&!a._rl&&lessonOf((String(a.title).match(/^lesson\s*(\d+)\b/i)||[])[1])===n; })[0];
+    keys[e.date].push({id:'r:'+e.id,_rl:e,subject:'Language Arts',type:'reading',sub:!!host,order:host?(host.order||0)+0.001*(ri+1):1e9+(e.at||0),prep:!!e.prep,
+      title:host?e.title:(n!=null?'Lesson '+n+' · ':'')+e.title,
+      group:e.type+(e.pages?' · '+e.pages+' page'+(+e.pages===1?'':'s'):'')}); });
   Object.keys(keys).forEach(function(k){ keys[k].sort(function(x,y){ var sx=SUBJECTS.indexOf(x.subject), sy=SUBJECTS.indexOf(y.subject); return sx!==sy?sx-sy:(x.order||0)-(y.order||0); }); });
   return keys;
 }
@@ -1542,7 +1547,7 @@ function viewWeek(){
     var cur='';
     list.forEach(function(a){
       if(a.subject!==cur){ if(cur) h+='</ul>'; cur=a.subject; h+='<p class="wp-subj"'+subjStyle(cur)+'>'+esc(cur)+'</p><ul class="wp-list">'; }
-      h+='<li class="'+(a.prep?'done':'')+(a.excused?' exc':'')+'"><label><input type="checkbox" data-wp="'+a.id+'"'+(a.prep?' checked':'')+'><span><span class="wp-t">'+esc(a.title)+'</span>'+(a.type!=='daily'?' <span class="tag'+(a.type==='test'?' bad':a.type==='reading'?' rd':'')+'">'+esc(TYPE_LABEL[a.type])+'</span>':'')+(a.group?'<span class="sub wp-g">'+esc(a.group)+'</span>':'')+'</span></label></li>';
+      h+='<li class="'+(a.prep?'done':'')+(a.excused?' exc':'')+(a.sub?' wp-sub':'')+'"><label><input type="checkbox" data-wp="'+a.id+'"'+(a.prep?' checked':'')+'><span><span class="wp-t">'+esc(a.title)+'</span>'+(a.type!=='daily'?' <span class="tag'+(a.type==='test'?' bad':a.type==='reading'?' rd':'')+'">'+esc(TYPE_LABEL[a.type])+'</span>':'')+(a.group?'<span class="sub wp-g">'+esc(a.group)+'</span>':'')+'</span></label></li>';
     });
     h+='</ul><div class="row" style="margin-top:10px"><button class="btn small" data-action="wp-day" data-date="'+d.date+'">'+(dp===list.length?'Clear checks':'Mark all prepped')+'</button></div></section>';
   });
@@ -1559,7 +1564,7 @@ function wpSheetsHTML(){
     var cur='';
     list.forEach(function(a){
       if(a.subject!==cur){ if(cur) h+='</div>'; cur=a.subject; h+='<div class="rc-sec"><h4>'+esc(cur)+'</h4>'; }
-      h+='<div class="wk-item"><span class="wk-box"></span><span><b>'+esc(a.title)+'</b>'+(a.type!=='daily'?' · '+esc(TYPE_LABEL[a.type]):'')+(a.group?'<br><span class="wk-g">'+esc(a.group)+'</span>':'')+'</span><span class="wk-score">'+(a._rl?'Read ✓ ____':'Score ______')+'</span></div>';
+      h+='<div class="wk-item'+(a.sub?' wk-subitem':'')+'"><span class="wk-box"></span><span><b>'+esc(a.title)+'</b>'+(a.type!=='daily'?' · '+esc(TYPE_LABEL[a.type]):'')+(a.group?'<br><span class="wk-g">'+esc(a.group)+'</span>':'')+'</span><span class="wk-score">'+(a._rl?'Read ✓ ____':'Score ______')+'</span></div>';
     });
     if(cur) h+='</div>';
     h+='<div class="rc-sec"><h4>Notes for the day</h4><div class="wk-lines"></div></div><div class="rc-sign"><div>Done with Dad · initials</div><div>Checked by Mom · initials</div></div></div>';
@@ -1570,12 +1575,24 @@ function wpSheetsHTML(){
 /* ---------- Reading log ---------- */
 var READ_TYPES=['Poetry','Novel chapter','Short story'];
 var rl={q:'all',type:'all'};
+/* A reading's lesson number ties it to the Language Arts lesson with that number: the reading takes that lesson's date. */
+function laLessons(){ var byNum={}, byDate={};
+  state.assignments.forEach(function(a){ if(a.subject!=='Language Arts') return; var m=String(a.title||'').match(/^lesson\s*(\d+)\b/i); if(!m) return; var n=+m[1], d=itemDate(a);
+    if(!byNum[n]) byNum[n]={a:a,date:d}; if(d&&byDate[d]==null) byDate[d]=n; });
+  return {byNum:byNum,byDate:byDate}; }
+function lessonOf(v){ var m=String(v==null?'':v).match(/\d+/); return m?+m[0]:null; }
+function rlSync(){ // keep every reading's date and lesson in step with the Language Arts schedule
+  if(!state.readingLog.length) return false; var L=laLessons(), changed=false;
+  state.readingLog.forEach(function(e){ var n=lessonOf(e.lesson);
+    if(n!=null&&L.byNum[n]&&L.byNum[n].date&&e.date!==L.byNum[n].date){ e.date=L.byNum[n].date; changed=true; }
+    if(n==null&&e.date&&L.byDate[e.date]!=null){ e.lesson=String(L.byDate[e.date]); changed=true; } });
+  return changed; }
 function rlLessonNum(e){ var m=String(e.lesson||'').match(/\d+/); return m?+m[0]:1e9; }
 function rlSorted(){ return state.readingLog.slice().sort(function(a,b){ return a.date!==b.date?(a.date<b.date?1:-1):(rlLessonNum(b)-rlLessonNum(a)||(b.at||0)-(a.at||0)); }); }
 function rlTotals(list){ var t={n:list.length,pages:0,by:{}}; READ_TYPES.forEach(function(x){ t.by[x]={n:0,pages:0}; }); list.forEach(function(e){ var p=+e.pages||0; t.pages+=p; var k=t.by[e.type]?e.type:null; if(k){ t.by[k].n++; t.by[k].pages+=p; } }); return t; }
 function viewReading(){
   var c=getCal(), t=todayISO();
-  var h='<div class="view-head"><div class="grow"><h2>Reading log</h2><p class="muted">Each reading has a lesson number, an assignment date, a title, pages and a type. Readings show up in the Week plan on their assignment date, totals add up by quarter, and the printed log goes in the portfolio.</p></div>';
+  var h='<div class="view-head"><div class="grow"><h2>Reading log</h2><p class="muted">Each reading belongs to a Language Arts lesson: Lesson 41’s readings take Lesson 41’s date and show up under it in the Week plan. Pick a date or a lesson number and the other fills in. totals add up by quarter, and the printed log goes in the portfolio.</p></div>';
   h+='<div class="row"><button class="btn" data-action="rl-import">Import from a spreadsheet</button><button class="btn" data-action="rl-print">Print</button><button class="btn primary" data-action="rl-pdf">Download PDF</button></div></div>';
   h+='<input type="file" id="rl-file" accept=".csv,.tsv,.txt,.xlsx,.xls" hidden>';
   if(rl.pending){ var pd=rl.pending;
@@ -1583,7 +1600,7 @@ function viewReading(){
     if(pd.error) h+='<div class="callout err" style="margin-top:10px"><span>'+esc(pd.error)+'</span></div><div class="row" style="margin-top:12px"><button class="btn" data-action="rl-imp-cancel">Close</button></div></section>';
     else { var tot=pd.rows.reduce(function(a,e){return a+e.pages;},0);
       h+='<p style="margin:8px 0">Found <b>'+pd.rows.length+' reading'+(pd.rows.length===1?'':'s')+'</b> ('+tot+' pages)'+(pd.rows.length?', '+esc(fmt(pd.rows[0].date,{y:1}))+' to '+esc(fmt(pd.rows[pd.rows.length-1].date,{y:1})):'')+'.</p>';
-      var notes=[]; if(pd.dupes) notes.push(pd.dupes+' already in your log, so they’ll be skipped'); if(pd.guessed) notes.push(pd.guessed+' had no type I could match, so they’re set to <b>'+esc(pd.defType)+'</b>. You can change them after importing'); if(pd.skipped) notes.push(pd.skipped+' row'+(pd.skipped===1?'':'s')+' had no date or title and won’t be imported');
+      var notes=[]; if(pd.dupes) notes.push(pd.dupes+' already in your log, so they’ll be skipped'); if(pd.guessed) notes.push(pd.guessed+' had no type I could match, so they’re set to <b>'+esc(pd.defType)+'</b>. You can change them after importing'); if(pd.moved) notes.push(pd.moved+' had a date that didn’t match their Language Arts lesson, so they’ll go on the lesson’s date'); if(pd.filled) notes.push(pd.filled+' had no lesson number, so they get the Language Arts lesson scheduled that day'); if(pd.unmatched) notes.push(pd.unmatched+' have a lesson number that isn’t on the Language Arts schedule, so they keep the date in the file'); if(pd.skipped) notes.push(pd.skipped+' row'+(pd.skipped===1?'':'s')+' had no date or title and won’t be imported');
       if(notes.length) h+='<ul class="sub" style="margin:0 0 10px 18px">'+notes.map(function(n){return '<li>'+n+'</li>';}).join('')+'</ul>';
       h+='<div class="table-wrap" style="max-height:260px;overflow:auto"><table class="ledger compact"><thead><tr><th class="margin">Lesson #</th><th>Assignment date</th><th>Title</th><th class="r">Pages</th><th>Type</th></tr></thead><tbody>'+pd.rows.slice(0,200).map(function(e){return '<tr><td class="margin">'+esc(e.lesson||'')+'</td><td>'+esc(fmt(e.date,{y:1}))+'</td><td>'+esc(e.title)+'</td><td class="r num">'+e.pages+'</td><td>'+esc(e.type)+(e.guessed?' <span class="tag warn">guessed</span>':'')+'</td></tr>';}).join('')+'</tbody></table></div>';
       h+='<div class="row" style="margin-top:12px"><button class="btn primary" data-action="rl-imp-go"'+(pd.rows.length-pd.dupes>0?'':' disabled')+'>Add '+(pd.rows.length-pd.dupes)+' reading'+(pd.rows.length-pd.dupes===1?'':'s')+'</button><button class="btn" data-action="rl-imp-cancel">Cancel</button></div></section>'; }
@@ -1592,7 +1609,8 @@ function viewReading(){
   var titles={}; state.readingLog.forEach(function(e){ if(e.title) titles[e.title]=1; });
   h+='<section class="panel" style="margin-bottom:18px"><h3>Add a reading</h3><form id="rl-form" class="row" style="margin-top:10px" autocomplete="off">';
   h+='<label class="f" style="flex:0 1 100px">Lesson #<input id="rl-lesson" inputmode="numeric" value="'+esc(rl.nextLesson||'')+'" placeholder="e.g. 12"></label>';
-  h+='<label class="f" style="flex:0 1 160px">Assignment date<input type="date" id="rl-date" value="'+esc(rl.lastDate||t)+'" required></label>';
+  var dflt=rl.lastDate||t, LLd=laLessons(); if(!rl.nextLesson&&LLd.byDate[dflt]!=null) rl.nextLesson=String(LLd.byDate[dflt]);
+  h+='<label class="f" style="flex:0 1 160px">Assignment date<input type="date" id="rl-date" value="'+esc(dflt)+'" required></label>';
   h+='<label class="f" style="flex:3 1 240px">Title<input id="rl-title" list="rl-titles" required placeholder="e.g. Charlotte’s Web, Chapter 3"><datalist id="rl-titles">'+Object.keys(titles).sort().map(function(x){return '<option value="'+esc(x)+'">';}).join('')+'</datalist></label>';
   h+='<label class="f" style="flex:0 1 110px"># of pages<input type="number" id="rl-pages" min="0" step="1" inputmode="numeric" required></label>';
   h+='<label class="f" style="flex:0 1 170px">Type<select id="rl-type">'+READ_TYPES.map(function(x){return '<option'+(rl.lastType===x?' selected':'')+'>'+x+'</option>';}).join('')+'</select></label>';
@@ -1626,18 +1644,21 @@ function rlParse(rows,name){
       else if(!x.dateFixed&&x.date==null&&/^(date|day|when)\b|\bdate\b/.test(t)) x.date=j;
       else if(x.lesson==null&&/^(lesson|les\.?|lsn)\b/.test(t)&&t.length<16) x.lesson=j;
       else if(x.pages==null&&/page|^pp?\.?$|^#\s*of/.test(t)) x.pages=j; else if(x.type==null&&/^(type|kind|genre|category|format|reading type)\b/.test(t)) x.type=j; else if(x.title==null&&/title|book|reading|story|name|what/.test(t)) x.title=j; });
-    if(x.date!=null&&x.title!=null){ m=x; hi=i; } }
+    if((x.date!=null||x.lesson!=null)&&x.title!=null){ m=x; hi=i; } }
   if(!m) return {name:name,error:'I couldn’t find Assignment date and Title columns in '+name+'. Make sure the first row has headings such as Lesson, Assignment Date, Title, Pages and Type.'};
   var have={}; state.readingLog.forEach(function(e){ have[e.date+'|'+e.title.toLowerCase()+'|'+e.pages]=1; });
-  var out=[], skipped=0, guessed=0, dupes=0, defType=READ_TYPES[1];
+  var out=[], skipped=0, guessed=0, dupes=0, defType=READ_TYPES[1], LI=laLessons(), moved=0, filled=0, unmatched=0;
   rows.slice(hi+1).forEach(function(r){
-    var d=toISODate(r[m.date]), t=cellStr(r[m.title]); if(!d||!t){ if(cellStr(r[m.title])||cellStr(r[m.date])) skipped++; return; }
+    var d=m.date!=null?toISODate(r[m.date]):'', t=cellStr(r[m.title]), ln=m.lesson!=null?lessonOf(cellStr(r[m.lesson])):null;
+    if(ln!=null&&LI.byNum[ln]&&LI.byNum[ln].date){ if(d&&d!==LI.byNum[ln].date) moved++; d=LI.byNum[ln].date; } else if(ln!=null) unmatched++;
+    if(ln==null&&d&&LI.byDate[d]!=null){ ln=LI.byDate[d]; filled++; }
+    if(!d||!t){ if(cellStr(r[m.title])||(m.date!=null&&cellStr(r[m.date]))) skipped++; return; }
     var ty=m.type!=null?rlType(cellStr(r[m.type])):''; if(!ty) ty=rlType(t); var g=!ty; if(g){ ty=defType; guessed++; }
-    var e={date:d,title:t,pages:m.pages!=null?rlPages(r[m.pages]):0,type:ty,guessed:g}; if(m.lesson!=null){ var lv=cellStr(r[m.lesson]).replace(/^lesson\s*/i,''); if(lv) e.lesson=lv; } if(have[d+'|'+t.toLowerCase()+'|'+e.pages]){ e.dupe=true; dupes++; } out.push(e);
+    var e={date:d,title:t,pages:m.pages!=null?rlPages(r[m.pages]):0,type:ty,guessed:g}; if(ln!=null) e.lesson=String(ln); if(have[d+'|'+t.toLowerCase()+'|'+e.pages]){ e.dupe=true; dupes++; } out.push(e);
   });
   out.sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:(rlLessonNum(a)-rlLessonNum(b));});
   if(!out.length) return {name:name,error:'No readings with a date and title were found in '+name+'.'};
-  return {name:name,rows:out,skipped:skipped,guessed:guessed,dupes:dupes,defType:defType};
+  return {name:name,rows:out,skipped:skipped,guessed:guessed,dupes:dupes,defType:defType,moved:moved,filled:filled,unmatched:unmatched};
 }
 function rlReadFile(file){
   var ext=(file.name.split('.').pop()||'').toLowerCase();
@@ -2006,11 +2027,15 @@ document.addEventListener('change',function(e){
     else if(f==='score'){ var p=parseScore(t.value,a.possible); if(!p){ toast('Use a number, 8/10, or 80%'); t.value=a.earned==null?'':a.earned; return; } a.earned=p.earned; if(p.possible!=null){ a.possible=p.possible; tr.querySelector('[data-f="possible"]').value=p.possible; } t.value=a.earned==null?'':+(+a.earned).toFixed(2); }
     save(); refreshRow(tr,a); return; }
   var rtr=t.closest('#rl-grid tr[data-rid]'); if(rtr&&t.dataset.rl){ var re_=state.readingLog.filter(function(x){return x.id===rtr.dataset.rid;})[0]; if(!re_) return; var f=t.dataset.rl;
-    if(f==='pages') re_.pages=Math.max(0,Math.round(+t.value||0)); else if(f==='title'){ if(!t.value.trim()){ t.value=re_.title; return; } re_.title=t.value.trim(); } else if(f==='date'){ if(!t.value){ t.value=re_.date; return; } re_.date=t.value; } else if(f==='lesson'){ re_.lesson=t.value.trim(); if(!re_.lesson) delete re_.lesson; } else re_[f]=t.value;
-    save(); if(f==='date'||f==='pages'||f==='type') render(); return; }
+    if(f==='pages') re_.pages=Math.max(0,Math.round(+t.value||0)); else if(f==='title'){ if(!t.value.trim()){ t.value=re_.title; return; } re_.title=t.value.trim(); } else if(f==='date'){ if(!t.value){ t.value=re_.date; return; } re_.date=t.value; var Ld=laLessons(); if(Ld.byDate[re_.date]!=null) re_.lesson=String(Ld.byDate[re_.date]); else delete re_.lesson; } else if(f==='lesson'){ re_.lesson=t.value.trim(); if(!re_.lesson) delete re_.lesson; var Ln=laLessons(), nl=lessonOf(re_.lesson); if(nl!=null&&!(Ln.byNum[nl]&&Ln.byNum[nl].date)) toast('Language Arts Lesson '+nl+' isn’t on the schedule, so the date stays as it is.'); } else re_[f]=t.value;
+    save(); if(f==='date'||f==='pages'||f==='type'||f==='lesson') render(); return; }
   if(t.id==='rl-file'){ if(t.files[0]) rlReadFile(t.files[0]); t.value=''; return; }
   if(t.id==='wp-week'){ wp.idx=+t.value; render(); return; }
   if(t.dataset.wp){ var wid=t.dataset.wp, wa=wid.indexOf('r:')===0?state.readingLog.filter(function(x){return 'r:'+x.id===wid;})[0]:findA(wid); if(wa){ wa.prep=t.checked; save(); render(); } return; }
+  if(t.id==='rl-date'||t.id==='rl-lesson'){ var LL=laLessons();
+    if(t.id==='rl-date'){ var ln=LL.byDate[t.value]; if(ln!=null) $('#rl-lesson').value=ln; }
+    else { var nn=lessonOf(t.value); if(nn!=null&&LL.byNum[nn]&&LL.byNum[nn].date) $('#rl-date').value=LL.byNum[nn].date; else if(t.value.trim()) toast('Language Arts Lesson '+t.value.trim()+' isn’t on the schedule, so pick the date yourself.'); }
+    return; }
   if(t.id==='rl-fq'){ rl.q=t.value; render(); return; }
   if(t.id==='rl-ft'){ rl.type=t.value; render(); return; }
   if(t.id==='gb-quarter'){ gb.quarter=t.value; render(); return; }
@@ -2061,7 +2086,7 @@ document.addEventListener('submit',function(e){
   if(e.target.id==='rl-form'){ e.preventDefault(); var rt=$('#rl-title').value.trim(), rp=$('#rl-pages').value, rd=$('#rl-date').value, ry=$('#rl-type').value, rln=$('#rl-lesson').value.trim();
     if(!rt||!rd||rp===''){ toast('Add the assignment date, title and number of pages.'); return; }
     var ne={id:uid(),date:rd,title:rt,pages:Math.max(0,Math.round(+rp)),type:ry,at:Date.now()}; if(rln) ne.lesson=rln; state.readingLog.push(ne); rl.lastDate=rd; rl.lastType=ry;
-    rl.nextLesson=/^\d+$/.test(rln)?String(+rln+1):'';
+    rl.nextLesson=rln;
     save(); toast('Added: '+rt); render(); var ti=$('#rl-title'); if(ti) ti.focus(); return; }
   if(e.target.id==='si-form'){ e.preventDefault(); var em=$('#si-email').value.trim(); if(!em) return; var btn=e.target.querySelector('button'); btn.disabled=true; btn.textContent='Sending…';
     cloud.client.auth.signInWithOtp({email:em,options:{shouldCreateUser:false,emailRedirectTo:location.origin+location.pathname}}).then(function(r){
